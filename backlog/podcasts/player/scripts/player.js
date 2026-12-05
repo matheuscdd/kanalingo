@@ -19,12 +19,12 @@ const downloadMp3 = document.getElementById('download-mp3');
 const subtitleWrapper = document.getElementById('subtitle-wrapper');
 const subtitleTextEl = document.getElementById('subtitle-text');
 const backLibraryBtn = document.getElementById('back-library-btn');
+const episodeIconWrapper = document.getElementById('episode-icon-wrapper');
+const episodeIconEl = document.getElementById('episode-icon');
 
 // --- Constantes ---
 import {
     clearPlaybackProgress,
-    getPlaybackProgressTime,
-    hasEpisodeBeenHeard,
     readPlaybackProgress,
     savePlaybackProgress,
 } from '../../shared/playback-state.js';
@@ -34,6 +34,7 @@ const PODCASTS_BASE_URL = `${BASE_URL}/podcasts`;
 const VERSION_URL = `${BASE_URL}/version.json`;
 const EPISODES_URL = `${PODCASTS_BASE_URL}/episodes.json`;
 const SECTIONS_URL = `${PODCASTS_BASE_URL}/sections.json`;
+const PODCASTS_URL = `${PODCASTS_BASE_URL}/podcasts.json`;
 const speeds = [1, 1.2, 1.5, 2];
 const PLAYBACK_PROGRESS_SAVE_INTERVAL_MS = 10_000;
 const FFMPEG_WRAPPER_MODULE_PATH = './vendor/ffmpeg/ffmpeg/index.js';
@@ -56,6 +57,7 @@ let currentWordIndex = -1;
 let currentSpeedIndex = 0;
 let episodesPromise = null;
 let sectionsPromise = null;
+let podcastsPromise = null;
 let orderedEpisodesPromise = null;
 let currentEpisodeId = '';
 let playbackProgressIntervalId = null;
@@ -70,6 +72,7 @@ let nextEpisodeId = '';
 let currentPodcastId = '';
 let serviceWorkerRegistrationPromise = null;
 let offlineCacheReadyEpisodeId = '';
+let activeEpisodeIconUrl = '';
 
 const loadState = {
     episodeLoaded: false,
@@ -107,7 +110,7 @@ function setEpisodeNavigationTargets(previousId = '', nextId = '') {
     nextEpisodeId = nextId;
 
     episodeBackBtn.disabled = !previousEpisodeId;
-    episodeNextBtn.disabled = !nextEpisodeId;
+    episodeNextBtn.disabled = !nextId;
 }
 
 function updateBackToLibraryTarget(podcastId = '') {
@@ -611,6 +614,15 @@ async function getSections() {
     return Array.isArray(sections) ? sections : [];
 }
 
+async function getPodcasts() {
+    if (!podcastsPromise) {
+        podcastsPromise = fetchJson(PODCASTS_URL);
+    }
+
+    const podcasts = await podcastsPromise;
+    return Array.isArray(podcasts) ? podcasts : [];
+}
+
 function getNumericOrder(value) {
     const order = Number(value);
     return Number.isFinite(order) ? order : Number.POSITIVE_INFINITY;
@@ -857,9 +869,17 @@ function restorePlaybackProgress() {
 
 async function loadEpisodeById(episodeId, options = {}) {
     const { updateLocation = false } = options;
-    const [episodes, orderedEpisodes] = await Promise.all([
+    const [episodes, orderedEpisodes, sections, podcasts] = await Promise.all([
         getEpisodes(),
         getOrderedEpisodes(),
+        getSections().catch((error) => {
+            console.error(error);
+            return [];
+        }),
+        getPodcasts().catch((error) => {
+            console.error(error);
+            return [];
+        }),
     ]);
     const episode = episodes.find((entry) => entry.id === episodeId);
 
@@ -883,6 +903,19 @@ async function loadEpisodeById(episodeId, options = {}) {
     }
 
     updateEpisodeMetadata(episode);
+    applyEpisodeTheme(episode.color);
+
+    const episodeIconUrl = buildEpisodeIconUrl(episode, sections, podcasts);
+
+    if (episodeIconUrl) {
+        episodeIconWrapper.hidden = true;
+        episodeIconEl.removeAttribute('src');
+        void loadEpisodeIcon(episodeIconUrl, episode.name, episode.color);
+    } else {
+        episodeIconEl.removeAttribute('src');
+        episodeIconWrapper.hidden = true;
+    }
+
     prepareEpisodeUiForLoading();
     currentEpisodeId = episodeId;
     updateEpisodeNavigationState(orderedEpisodes, episode);
@@ -1345,3 +1378,289 @@ async function bootstrapPlayer() {
 }
 
 await bootstrapPlayer();
+
+// --- Funções de Cores e Tema ---
+function normalizeHexColor(value, fallback = '#58cc02') {
+    const text = String(value || '').trim();
+
+    if (/^#[0-9a-f]{3}$/i.test(text)) {
+        return `#${text.slice(1).split('').map((character) => character + character).join('')}`.toLowerCase();
+    }
+
+    if (/^#[0-9a-f]{6}$/i.test(text)) {
+        return text.toLowerCase();
+    }
+
+    return fallback;
+}
+
+function hexToRgb(hex) {
+    const normalized = normalizeHexColor(hex);
+    return {
+        red: Number.parseInt(normalized.slice(1, 3), 16),
+        green: Number.parseInt(normalized.slice(3, 5), 16),
+        blue: Number.parseInt(normalized.slice(5, 7), 16),
+    };
+}
+
+function rgbToHex(red, green, blue) {
+    const toHex = (channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, '0');
+    return `#${toHex(red)}${toHex(green)}${toHex(blue)}`;
+}
+
+function darkenHexColor(hex, factor = 0.42) {
+    const { red, green, blue } = hexToRgb(hex);
+    return rgbToHex(red * factor, green * factor, blue * factor);
+}
+
+function mixHexColor(hex, target, weight) {
+    const sourceRgb = hexToRgb(hex);
+    const targetRgb = hexToRgb(target);
+    const blend = (source, destination) => source + (destination - source) * weight;
+
+    return rgbToHex(
+        blend(sourceRgb.red, targetRgb.red),
+        blend(sourceRgb.green, targetRgb.green),
+        blend(sourceRgb.blue, targetRgb.blue),
+    );
+}
+
+function getRelativeLuminance(hex) {
+    const { red, green, blue } = hexToRgb(hex);
+    const channels = [red, green, blue].map((channel) => {
+        const normalized = channel / 255;
+        return normalized <= 0.04045
+            ? normalized / 12.92
+            : ((normalized + 0.055) / 1.055) ** 2.4;
+    });
+
+    return (0.2126 * channels[0]) + (0.7152 * channels[1]) + (0.0722 * channels[2]);
+}
+
+function getThemeContrastColors(color) {
+    const luminance = getRelativeLuminance(color);
+    const isLight = luminance > 0.48;
+
+    return {
+        isLight,
+        foreground: isLight ? '#202124' : '#ffffff',
+        mutedForeground: isLight ? '#3f4247' : '#f1f3f4',
+        shadow: darkenHexColor(color, isLight ? 0.72 : 0.58),
+        hover: mixHexColor(color, isLight ? '#000000' : '#ffffff', isLight ? 0.10 : 0.12),
+    };
+}
+
+function applyEpisodeTheme(color) {
+    const normalizedColor = normalizeHexColor(color);
+    const theme = getThemeContrastColors(normalizedColor);
+    const darkBackground = darkenHexColor(normalizedColor, 0.7);
+
+    document.documentElement.style.setProperty('--episode-color', normalizedColor);
+    document.documentElement.style.setProperty('--episode-dark-background', darkBackground);
+    document.documentElement.style.setProperty('--episode-shadow', theme.shadow);
+    document.documentElement.style.setProperty('--episode-hover', theme.hover);
+    document.documentElement.style.setProperty('--primary-color', normalizedColor);
+    document.documentElement.style.setProperty('--primary-shadow', theme.shadow);
+    document.documentElement.style.setProperty('--primary-hover', theme.hover);
+    document.documentElement.style.setProperty('--episode-control-color', theme.foreground);
+    document.documentElement.style.setProperty('--episode-muted-control-color', theme.mutedForeground);
+    document.documentElement.style.setProperty('--episode-control-fill', theme.isLight ? darkenHexColor(normalizedColor, 0.36) : '#ffffff');
+    document.documentElement.style.setProperty('--episode-control-icon', theme.isLight ? '#ffffff' : darkenHexColor(normalizedColor, 0.42));
+    document.documentElement.style.setProperty('--episode-meta-surface', theme.isLight ? mixHexColor(normalizedColor, '#ffffff', 0.78) : mixHexColor(normalizedColor, '#202124', 0.12));
+    document.documentElement.style.setProperty('--episode-meta-border', mixHexColor(normalizedColor, theme.foreground, 0.28));
+    document.documentElement.style.setProperty('--episode-meta-text', theme.foreground);
+    document.documentElement.style.setProperty('--episode-meta-muted', theme.mutedForeground);
+    document.documentElement.style.setProperty('--episode-status-surface', mixHexColor(normalizedColor, theme.foreground, 0.82));
+    document.documentElement.style.setProperty('--episode-progress-track', theme.isLight ? mixHexColor(normalizedColor, '#ffffff', 0.72) : 'rgba(255, 255, 255, 0.42)');
+    document.documentElement.style.setProperty('--episode-is-light', theme.isLight ? '1' : '0');
+
+    document.body.style.backgroundColor = darkBackground;
+}
+
+// --- Funções de Ícones de Episódios ---
+function openIconDatabase() {
+    return new Promise((resolve, reject) => {
+        if (!('indexedDB' in globalThis)) {
+            reject(new Error('IndexedDB indisponível.'));
+            return;
+        }
+
+        const request = indexedDB.open('database', 1);
+
+        request.onupgradeneeded = (event) => {
+            const database = event.target.result;
+
+            if (!database.objectStoreNames.contains('icons')) {
+                const store = database.createObjectStore('icons', { keyPath: 'url' });
+                store.createIndex('urlIndex', 'url', { unique: true });
+            }
+        };
+
+        request.onsuccess = (event) => resolve(event.target.result);
+        request.onerror = () => reject(request.error);
+    });
+}
+
+async function getCachedIconByUrl(url) {
+    const database = await openIconDatabase();
+
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction(['icons'], 'readonly');
+        const store = transaction.objectStore('icons');
+        const request = store.get(url);
+
+        request.onsuccess = () => resolve(request.result?.b64 || '');
+        request.onerror = () => reject(request.error);
+        transaction.oncomplete = () => database.close();
+    });
+}
+
+async function saveCachedIconByUrl(url, blob) {
+    const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+
+    if (!base64) {
+        return '';
+    }
+
+    const database = await openIconDatabase();
+
+    await new Promise((resolve, reject) => {
+        const transaction = database.transaction(['icons'], 'readwrite');
+        const store = transaction.objectStore('icons');
+        const request = store.put({ url, b64: base64 });
+
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+        transaction.oncomplete = () => database.close();
+    });
+
+    return base64;
+}
+
+async function createEpisodeFavicon(iconSource, backgroundColor) {
+    const image = new Image();
+
+    await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = iconSource;
+    });
+
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+
+    const context = canvas.getContext('2d');
+
+    if (!context) {
+        return '';
+    }
+
+    const cornerRadius = 100;
+    const padding = 20;
+    const availableSize = size - (padding * 2);
+    const scale = Math.min(availableSize / image.naturalWidth, availableSize / image.naturalHeight);
+    const width = image.naturalWidth * scale;
+    const height = image.naturalHeight * scale;
+    const left = (size - width) / 2;
+    const top = (size - height) / 2;
+
+    context.beginPath();
+    context.moveTo(cornerRadius, 0);
+    context.arcTo(size, 0, size, size, cornerRadius);
+    context.arcTo(size, size, 0, size, cornerRadius);
+    context.arcTo(0, size, 0, 0, cornerRadius);
+    context.arcTo(0, 0, size, 0, cornerRadius);
+    context.closePath();
+    context.clip();
+
+    context.fillStyle = normalizeHexColor(backgroundColor);
+    context.fillRect(0, 0, size, size);
+
+    context.drawImage(image, left, top, width, height);
+
+    return canvas.toDataURL('image/png');
+}
+
+function setPageFavicon(iconSource) {
+    if (!iconSource) {
+        return;
+    }
+
+    let faviconLink = document.querySelector('link[rel="icon"]')
+        || document.querySelector('link[rel="shortcut icon"]');
+
+    if (!faviconLink) {
+        faviconLink = document.createElement('link');
+        faviconLink.rel = 'icon';
+        document.head.appendChild(faviconLink);
+    }
+
+    document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]')
+        .forEach((link) => link.setAttribute('href', iconSource));
+}
+
+async function loadEpisodeIcon(url, episodeName, episodeColor) {
+    if (!episodeIconEl || !episodeIconWrapper) {
+        return;
+    }
+
+    activeEpisodeIconUrl = url;
+    episodeIconEl.dataset.iconUrl = url;
+
+    episodeIconEl.alt = episodeName ? `Ícone de ${episodeName}` : 'Ícone do episódio';
+
+    try {
+        let iconSource = await getCachedIconByUrl(url);
+
+        if (!iconSource) {
+            const response = await fetch(url);
+
+            if (!response.ok) {
+                throw new Error(`Falha ao obter o ícone: ${response.status}`);
+            }
+
+            iconSource = await saveCachedIconByUrl(url, await response.blob());
+        }
+
+        if (iconSource) {
+            if (episodeIconEl.dataset.iconUrl !== url) {
+                return;
+            }
+
+            episodeIconEl.src = iconSource;
+            episodeIconWrapper.hidden = false;
+            activeEpisodeIconUrl = iconSource;
+
+            const faviconDataUrl = await createEpisodeFavicon(iconSource, episodeColor);
+            setPageFavicon(faviconDataUrl);
+            return;
+        }
+
+        episodeIconEl.removeAttribute('src');
+        delete episodeIconEl.dataset.iconUrl;
+        episodeIconWrapper.hidden = true;
+    } catch (error) {
+        console.error(error);
+        episodeIconEl.removeAttribute('src');
+        delete episodeIconEl.dataset.iconUrl;
+        episodeIconWrapper.hidden = true;
+    }
+}
+
+function buildEpisodeIconUrl(episode, sections, podcasts) {
+    const podcast = podcasts.find((entry) => entry.id === episode.podcastId);
+    const section = sections.find((entry) => entry.id === episode.sectionId);
+
+    if (!podcast?.ref || !Number.isFinite(getNumericOrder(section?.order)) || !Number.isFinite(getNumericOrder(episode.order))) {
+        return '';
+    }
+
+    return `${PODCASTS_BASE_URL}/covers/${podcast.ref}/${section.order}/${episode.order}.png`;
+}

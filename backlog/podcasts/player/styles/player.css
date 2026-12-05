@@ -11,6 +11,20 @@
     --text-color: #4b4b4b;
     --gray-light: #e5e5e5;
     --gray-dark: #777777;
+    --episode-color: #58cc02;
+    --episode-dark-background: #1f6e22;
+    --episode-shadow: #46a302;
+    --episode-hover: #61d913;
+    --episode-control-color: #202124;
+    --episode-muted-control-color: #3f4247;
+    --episode-control-fill: #202124;
+    --episode-control-icon: #ffffff;
+    --episode-meta-surface: #f8fbff;
+    --episode-meta-border: rgba(127, 156, 245, 0.16);
+    --episode-meta-text: #1a202c;
+    --episode-meta-muted: #777777;
+    --episode-status-surface: rgba(127, 156, 245, 0.12);
+    --episode-progress-track: #e5e5e5;
 }
 
 button {
@@ -19,7 +33,7 @@ button {
 }
 
 button:focus-visible {
-    outline: 3px solid rgba(28, 176, 246, 0.45);
+    outline: 3px solid var(--episode-control-icon);
     outline-offset: 3px;
 }
 
@@ -43,7 +57,7 @@ button:focus-visible {
 }
 
 body {
-    background-color: #f7fafc;
+    background-color: var(--episode-dark-background);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -51,7 +65,7 @@ body {
 }
 
 .player-card {
-    background-color: var(--bg-color);
+    background-color: var(--episode-color);
     width: 100%;
     max-width: 450px;
     border-radius: 24px;
@@ -75,13 +89,13 @@ body {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    border: 2px solid #e5e5e5;
+    border: 2px solid var(--episode-meta-border);
     border-bottom-width: 4px;
     border-radius: 14px;
     padding: 8px 14px;
     cursor: pointer;
-    background-color: #ffffff;
-    color: #4b4b4b;
+    background-color: var(--episode-meta-surface);
+    color: var(--episode-meta-text);
     font-size: 13px;
     font-weight: 800;
     letter-spacing: 0.01em;
@@ -89,8 +103,9 @@ body {
 }
 
 .back-library-btn:hover {
-    background-color: #f7f7f7;
-    border-color: #d8d8d8;
+    background-color: var(--episode-meta-surface);
+    border-color: var(--episode-meta-border);
+    filter: brightness(1.04);
 }
 
 .back-library-btn:active {
@@ -111,9 +126,8 @@ body {
     padding: 18px 18px 20px;
     border-radius: 20px;
     background:
-        linear-gradient(135deg, rgba(63, 81, 181, 0.12), rgba(127, 156, 245, 0.08)),
-        #f8fbff;
-    border: 1px solid rgba(127, 156, 245, 0.16);
+        var(--episode-meta-surface);
+    border: 1px solid var(--episode-meta-border);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
@@ -126,7 +140,7 @@ body {
 }
 
 .episode-podcast {
-    color: var(--primary-color);
+    color: var(--episode-meta-text);
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -137,8 +151,8 @@ body {
     flex-shrink: 0;
     padding: 6px 10px;
     border-radius: 999px;
-    background-color: rgba(63, 81, 181, 0.12);
-    color: var(--primary-color);
+    background-color: var(--episode-status-surface);
+    color: var(--episode-control-icon);
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.02em;
@@ -146,8 +160,8 @@ body {
 }
 
 .player-status.is-ready {
-    background-color: rgba(104, 211, 145, 0.18);
-    color: #22543d;
+    background-color: var(--episode-status-surface);
+    color: var(--episode-control-icon);
 }
 
 .player-status.is-warning {
@@ -162,14 +176,14 @@ body {
 
 .episode-section {
     margin-bottom: 8px;
-    color: var(--gray-dark);
+    color: var(--episode-meta-muted);
     font-size: 14px;
     font-weight: 600;
     line-height: 1.4;
 }
 
 .episode-title {
-    color: #1a202c;
+    color: var(--episode-meta-text);
     font-size: 28px;
     font-weight: 700;
     line-height: 1.12;
@@ -183,18 +197,18 @@ body {
     justify-content: center;
     align-items: center;
     gap: 40px;
-    margin-bottom: 24px;
+    margin-bottom: 40px;
     width: 100%;
 }
 
 .sec-btn {
     width: 48px;
     height: 44px;
-    background: #ffffff;
+    background: var(--episode-control-fill);
     border: 2px solid #e5e5e5;
     border-bottom-width: 5px;
     border-radius: 14px;
-    color: #4b4b4b;
+    color: var(--episode-control-icon);
     font-size: 14px;
     cursor: pointer;
     font-weight: 900;
@@ -209,9 +223,9 @@ body {
 }
 
 .sec-btn:hover {
-    color: var(--blue-color);
-    border-color: #d6d6d6;
-    background-color: #f7fbfe;
+    color: var(--episode-control-icon);
+    border-color: var(--episode-meta-border);
+    background-color: var(--episode-hover);
 }
 
 .sec-btn:active {
@@ -224,9 +238,9 @@ body {
 }
 
 .sec-btn.active {
-    color: #ffffff;
-    background: var(--blue-color);
-    border-color: var(--blue-shadow);
+    color: var(--episode-control-icon);
+    background: var(--episode-control-fill);
+    border-color: var(--episode-shadow);
 }
 
 .sec-btn:disabled {
@@ -263,18 +277,16 @@ body {
 
 .subtitle-text {
     font-size: 15px;
-    color: var(
-        --gray-dark
-    ); /* Mudado para cinza para destacar a palavra ativa */
+    color: var(--episode-meta-text);
     font-weight: 500;
-    background-color: rgba(63, 81, 181, 0.1);
+    background-color: var(--episode-status-surface);
     padding: 8px 16px;
     border-radius: 12px;
     transition:
         opacity 0.3s ease,
         transform 0.3s ease;
     opacity: 0;
-    transform: translateY(15px); /* Inicia 15px abaixo (descida) */
+    transform: translateY(15px);
 }
 
 .subtitle-text.show-text {
@@ -293,19 +305,42 @@ body {
     font-weight: 700;
 }
 
+/* Ícone do Episódio */
+.episode-icon-wrapper {
+    width: 250px;
+    height: 250px;
+    margin: -8px 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.episode-icon-wrapper[hidden] {
+    display: none;
+}
+
+.episode-icon {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    border-radius: 20px;
+}
+
 /* Barra de Progresso */
 .progress-wrapper {
     width: 100%;
     display: flex;
     align-items: center;
     gap: 15px;
+    margin-top: 15px;
     margin-bottom: 30px;
     padding: 0 10px;
 }
 
 .time {
     font-size: 12px;
-    color: var(--text-color);
+    color: var(--episode-control-color);
     font-weight: 500;
     min-width: 35px;
     text-align: center;
@@ -323,10 +358,30 @@ input[type="range"] {
     appearance: none;
     width: 100%;
     height: 6px;
-    background: var(--gray-light);
+    background: var(--episode-progress-track);
     border-radius: 5px;
     outline: none;
     cursor: pointer;
+    opacity: 1;
+    z-index: 1;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    background: var(--episode-progress-track);
+    border-radius: 5px;
+}
+
+input[type="range"]::-moz-range-track {
+    height: 6px;
+    background: var(--episode-progress-track);
+    border-radius: 5px;
+}
+
+input[type="range"]::-moz-range-progress {
+    height: 6px;
+    background: var(--episode-control-fill);
+    border-radius: 5px;
 }
 
 input[type="range"]::-webkit-slider-thumb {
@@ -342,18 +397,19 @@ input[type="range"]::-webkit-slider-thumb {
     top: 50%;
     transform: translateY(-50%);
     height: 6px;
-    background-color: var(--primary-color);
+    background-color: var(--episode-control-fill);
     border-radius: 5px;
     pointer-events: none;
     width: 0%;
+    z-index: 2;
 }
 
 .action-btn:disabled {
-    color: #777777;
+    color: var(--episode-muted-control-color);
     cursor: not-allowed;
     box-shadow: none;
-    background: #f7f7f7;
-    border-color: #ececec;
+    background: var(--episode-progress-track);
+    border-color: var(--episode-meta-border);
 }
 
 /* Controles Principais */
@@ -368,11 +424,11 @@ input[type="range"]::-webkit-slider-thumb {
 .action-btn {
     width: 48px;
     height: 48px;
-    background: #ffffff;
-    border: 2px solid #e5e5e5;
+    background: var(--episode-control-fill);
+    border: 2px solid var(--episode-meta-border);
     border-bottom-width: 5px;
     border-radius: 16px;
-    color: var(--blue-color);
+    color: var(--episode-control-icon);
     font-size: 17px;
     cursor: pointer;
     position: relative;
@@ -386,8 +442,8 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .action-btn:hover {
-    background: #f7fbfe;
-    border-color: #d6d6d6;
+    background: var(--episode-hover);
+    border-color: var(--episode-shadow);
 }
 
 .action-btn:active {
@@ -399,7 +455,7 @@ input[type="range"]::-webkit-slider-thumb {
     position: absolute;
     font-size: 9px;
     font-weight: 900;
-    color: var(--blue-color);
+    color: var(--episode-control-icon);
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
@@ -410,7 +466,7 @@ input[type="range"]::-webkit-slider-thumb {
     height: 78px;
     border-radius: 50%;
     background-color: var(--primary-color);
-    color: white;
+    color: var(--episode-control-color);
     border: 3px solid var(--primary-hover);
     border-bottom: 8px solid var(--primary-shadow);
     font-size: 26px;
@@ -418,7 +474,6 @@ input[type="range"]::-webkit-slider-thumb {
     display: flex;
     justify-content: center;
     align-items: center;
-    box-shadow: 0 8px 18px rgba(88, 204, 2, 0.22);
     transition:
         transform 0.12s ease,
         background-color 0.15s ease,

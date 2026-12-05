@@ -3,17 +3,13 @@ import {
     hasEpisodeBeenHeard,
 } from '../../shared/playback-state.js';
 
-const BASE_URL = 'https://raw.githubusercontent.com/matheuscdd/kanabase/refs/heads/main';
-let allPodcasts = 'http://127.0.0.1:3000/podcasts.json';
-let allSections = 'http://127.0.0.1:3000/sections.json';
-let allEpisodes = 'http://127.0.0.1:3000/episodes.json';
+const BASE_URL = globalThis.location.hostname.includes('vercel') ? 
+    'https://raw.githubusercontent.com/matheuscdd/kanabase/refs/heads/main/podcasts' : 
+    'http://127.0.0.1:3000';
 
-if (globalThis.location.hostname.includes('vercel')) {
-    allPodcasts = `${BASE_URL}/podcasts/podcasts.json`;
-    allSections = `${BASE_URL}/podcasts/sections.json`;
-    allEpisodes = `${BASE_URL}/podcasts/episodes.json`;
-}
-
+const allPodcasts = `${BASE_URL}/podcasts.json`;
+const allSections = `${BASE_URL}/sections.json`;
+const allEpisodes = `${BASE_URL}/episodes.json`;
 const VERSION_URL = `${BASE_URL}/version.json`;
 
 async function getData(url) {
@@ -32,7 +28,7 @@ const translations = {
         emptyPodcasts: "Nenhum podcast encontrado.",
         emptySections: "Nenhuma secção encontrada.",
         emptyEpisodes: "Nenhum episódio encontrado.",
-        episodesCount: "episódios",
+        episodesCount: "episódio",
         playing: "A reproduzir:",
         flagUrl: "https://flagcdn.com/w40/pt.png"
     },
@@ -44,22 +40,10 @@ const translations = {
         emptyPodcasts: "No podcasts found.",
         emptySections: "No sections found.",
         emptyEpisodes: "No episodes found.",
-        episodesCount: "episodes",
+        episodesCount: "episode",
         playing: "Playing:",
         flagUrl: "https://flagcdn.com/w40/gb.png"
     },
-    // es: {
-    //     titlePodcasts: "¿Qué quieres escuchar?",
-    //     searchPodcasts: "Buscar podcasts...",
-    //     searchSections: "Buscar secciones (ej: Temporadas)...",
-    //     searchEpisodes: "Buscar episodios...",
-    //     emptyPodcasts: "No se encontraron podcasts.",
-    //     emptySections: "No se encontraron secciones.",
-    //     emptyEpisodes: "No se encontraron episodios.",
-    //     episodesCount: "episodios",
-    //     playing: "Reproduciendo:",
-    //     flagUrl: "https://flagcdn.com/w40/es.png"
-    // }
 };
 
 const ctx = {
@@ -77,7 +61,7 @@ let state = {
     viewModes: {
         podcasts: localStorage.getItem('kanalingo_podcasts_view') || 'grid',
         sections: localStorage.getItem('kanalingo_sections_view') || 'grid',
-        episodes: localStorage.getItem('kanalingo_episodes_view') || 'list' // Por defeito, episódios começam em lista
+        episodes: localStorage.getItem('kanalingo_episodes_view') || 'grid' // Por defeito, episódios começam em cards
     }
 };
 
@@ -427,26 +411,47 @@ function getEpisodeProgressPercent(episode) {
 }
 
 function getSectionProgressPercent(section) {
-    const totalDuration = section.episodes.reduce((sum, ep) => sum + (ep.duration || 0), 0);
+    const episodes = Array.isArray(section?.episodes) ? section.episodes : [];
+    const totalDuration = episodes.reduce((sum, ep) => sum + (ep.duration || 0), 0);
     if (totalDuration <= 0) return { percent: 0, completed: false };
-    const watched = section.episodes.reduce((sum, ep) => {
+
+    const watched = episodes.reduce((sum, ep) => {
+        const duration = ep.duration || 0;
+        const completed = hasEpisodeBeenHeard(ep.id, duration);
+        if (completed) return sum + duration;
+
         const time = getEpisodeProgressTime(ep.id);
-        return sum + Math.min(time, ep.duration || 0);
+        return sum + Math.min(time, duration);
     }, 0);
+
     const percent = Math.min((watched / totalDuration) * 100, 100);
-    return { percent, completed: percent >= 95 };
+    const completed = episodes.length > 0 && episodes.every(ep =>
+        hasEpisodeBeenHeard(ep.id, ep.duration || 0)
+    );
+    return { percent, completed };
 }
 
 function getPodcastProgressPercent(podcast) {
-    const allEpisodes = podcast.sections.flatMap(s => s.episodes);
+    const allEpisodes = Array.isArray(podcast?.sections)
+        ? podcast.sections.flatMap(s => Array.isArray(s.episodes) ? s.episodes : [])
+        : [];
     const totalDuration = allEpisodes.reduce((sum, ep) => sum + (ep.duration || 0), 0);
     if (totalDuration <= 0) return { percent: 0, completed: false };
+
     const watched = allEpisodes.reduce((sum, ep) => {
+        const duration = ep.duration || 0;
+        const completed = hasEpisodeBeenHeard(ep.id, duration);
+        if (completed) return sum + duration;
+
         const time = getEpisodeProgressTime(ep.id);
-        return sum + Math.min(time, ep.duration || 0);
+        return sum + Math.min(time, duration);
     }, 0);
+
     const percent = Math.min((watched / totalDuration) * 100, 100);
-    return { percent, completed: percent >= 95 };
+    const completed = allEpisodes.length > 0 && allEpisodes.every(ep =>
+        hasEpisodeBeenHeard(ep.id, ep.duration || 0)
+    );
+    return { percent, completed };
 }
 
 function buildProgressBar(percent, completed) {
@@ -519,7 +524,7 @@ async function renderSections(data) {
                     </div>
                     <div class="card-content">
                         <div class="card-title">${section.name}</div>
-                        <div class="card-subtitle">${section.episodes.length} ${translations[state.lang].episodesCount}</div>
+                        <div class="card-subtitle">${section.episodes.length} ${translations[state.lang].episodesCount}${section.episodes.length > 1 ? 's' : ''}</div>
                     </div>
                     ${buildProgressBar(...Object.values(getSectionProgressPercent(section)))}
                 `;
@@ -601,7 +606,7 @@ async function loadContent() {
     ctx.podcasts.forEach(x => (podcastsRef[x.id] = x.ref));
 
     ctx.sections = ctx.sections.map(x => ({...x, 
-        imageUrl: `${BASE_URL}/podcasts/covers/${podcastsRef[x.podcastId]}/${x.order}.png`,
+        imageUrl: `${BASE_URL}/covers/${podcastsRef[x.podcastId]}/${x.order}.png`,
         episodes: ctx.episodes
             .filter(y => y.podcastId === x.podcastId && y.sectionId === x.id)
             .toSorted((a, b) => a.order - b.order)
@@ -609,14 +614,14 @@ async function loadContent() {
 
     ctx.sections.forEach(section => {
         section.episodes.forEach(episode => {
-            episode.imageUrl = `${BASE_URL}/podcasts/covers/${podcastsRef[section.podcastId]}/${section.order}/${episode.order}.png`;
+            episode.imageUrl = `${BASE_URL}/covers/${podcastsRef[section.podcastId]}/${section.order}/${episode.order}.png`;
         });
     });
     
     ctx.podcasts = ctx.podcasts
         .filter(x => x.completed)
         .map(x => ({...x, 
-            imageUrl: `${BASE_URL}/podcasts/covers/${x.ref}/index.png`,
+            imageUrl: `${BASE_URL}/covers/${x.ref}/index.png`,
             sections: ctx.sections
                 .filter(y => y.podcastId === x.id)
                 .toSorted((a, b) => a.order - b.order)
